@@ -5,7 +5,7 @@
  * - Email and password only. No sign-up: Admins create accounts (section 5).
  * - Sessions: 7 days with "Keep me signed in", otherwise until the browser closes.
  * - No session cookie cache: deactivating someone must end their sessions at once.
- * - Secret: AUTH_SECRET (already set on Vercel), read by Better Auth itself.
+ * - Secret: BETTER_AUTH_SECRET or AUTH_SECRET, passed explicitly below.
  * - Who may do what is decided by our own permissions (lib/auth/permissions.ts), not by
  *   Better Auth's admin roles, so its admin endpoints are only called from our server code.
  */
@@ -18,9 +18,22 @@ import { authAccounts, authSessions, authUsers, authVerifications } from "../../
 export const SESSION_DAYS = 7;
 export const MIN_PASSWORD = 10;
 
+function authSecret(): string | undefined {
+  const secret = process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET;
+  if (secret) return secret;
+  // `next build` imports this module but never serves a request; don't fail it.
+  if (process.env.NEXT_PHASE === "phase-production-build") return "build-only-placeholder-not-used-at-runtime";
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("BETTER_AUTH_SECRET (or AUTH_SECRET) is not set. Add it in the Vercel environment variables.");
+  }
+  return undefined; // local development: Better Auth's own warning applies
+}
+
 export function createAuth(db: DB | Tx, opts: { nextCookies?: unknown } = {}) {
   return betterAuth({
     appName: "ERPOne",
+    // Explicit, so it works whichever name is set on Vercel.
+    secret: authSecret(),
     baseURL: {
       // Live, every Preview and local development.
       allowedHosts: ["*.vercel.app", "localhost:*", "127.0.0.1:*", ...(process.env.APP_HOSTS ?? "").split(",").filter(Boolean)],
